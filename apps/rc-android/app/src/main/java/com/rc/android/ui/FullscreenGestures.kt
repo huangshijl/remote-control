@@ -401,7 +401,6 @@ internal fun Modifier.trackpadGestureInput(
     val directCtrl = DirectGestureController(
         touchSlop = touchSlop,
         densityScale = bridge.density.density,
-        doubleTapMaxDistPx = bridge.doubleTapMaxDistPx,
         longPressTimeoutMs = directLongPressTimeoutMs,
         callbacks = object : DirectCallbacks {
             override fun onCancelScrollFling() = bridge.onCancelScrollFling()
@@ -574,9 +573,9 @@ internal fun Modifier.trackpadGestureInput(
             }
 
             // 2. Direct Touch Mode (unified across all zoom levels):
-            //    1-finger tap = immediate left-click, 1-finger swipe = pan canvas,
-            //    1-finger press & drag = immediate left-drag on video / local pan on black bars;
-            //    1-finger hold -> lift (<10dp) = right-click.
+            //    1-finger tap = left-click, 1-finger press & drag = immediate left-drag on video
+            //    or local pan on black bars;
+            //    1-finger hold past drag interval = keep left button down until release.
 
             if (useDirect) {
                 if (onVideo) trackpadCtrl.flushPendingTap() else trackpadCtrl.cancelPendingTap()

@@ -305,9 +305,9 @@ data class RcStrings(
     val fbHapticMedium get() = if (isEn) "Med" else "中"
     val fbHapticStrong get() = if (isEn) "Strong" else "强"
     val fbNativeNote get() = if (isEn) "Native multi-touch circles are drawn by Windows and are not controlled here." else "原生多点触控的画面圆圈由 Windows 系统绘制，不受此处控制"
-    val fbHoldCueWarning get() = if (isEn) "Long-press right-click currently has no visual or haptic cue." else "长按右键当前无视觉和震动提示"
+    val fbHoldCueWarning get() = if (isEn) "Hold-to-drag currently has no visual or haptic cue." else "长按保持拖拽当前无视觉和震动提示"
     val fbResetDefault get() = if (isEn) "Reset" else "恢复默认"
-    val fbNavSubtitle get() = if (isEn) "Sensitivity · hold delay · haptics" else "灵敏度 · 长按延迟 · 震动反馈"
+    val fbNavSubtitle get() = if (isEn) "Sensitivity · drag interval · haptics" else "灵敏度 · 拖拽间隔 · 震动反馈"
     val fbScrollWheelTitle get() = if (isEn) "Floating Scroll Wheel" else "悬浮滚轮"
     val fbScrollWheelSubtitle get() = if (isEn) "Bottom-right one-handed scroll wheel" else "右下角单手滚动轮盘"
     val fbPanWheelTitle get() = if (isEn) "Zoom Pan Wheel" else "缩放平移轮盘"
@@ -319,8 +319,8 @@ data class RcStrings(
     val fbInputTuningTitle get() = if (isEn) "Touch Feel" else "触控手感"
     val fbTrackpadSensitivityTitle get() = if (isEn) "Trackpad Cursor Sensitivity" else "触控板光标灵敏度"
     val fbTrackpadSensitivitySubtitle get() = if (isEn) "Continuously scales cursor travel in Trackpad mode" else "无级调节触控板模式下移动光标的速度"
-    val fbDirectLongPressTitle get() = if (isEn) "Direct Touch Long-Press Delay" else "直触长按触发延迟"
-    val fbDirectLongPressSubtitle get() = if (isEn) "Hold time for right-click; single-finger drag starts immediately" else "长按多久松手触发右键；单指拖动会立即开始"
+    val fbDirectLongPressTitle get() = if (isEn) "Drag Determination Interval" else "拖拽判定间隔"
+    val fbDirectLongPressSubtitle get() = if (isEn) "After this hold time left button stays down; move to drag, small movement still clicks on release" else "按住超过该间隔后保持左键按下；移动即拖拽，小位移松手仍为单击"
 
     // File transfer
     fun fileSendTo(count: Int) = if (isEn) "Send to a computer ($count)" else "发送 $count 项到电脑"

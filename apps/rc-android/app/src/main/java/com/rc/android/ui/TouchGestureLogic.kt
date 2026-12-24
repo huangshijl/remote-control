@@ -10,8 +10,6 @@ import kotlin.math.abs
 internal const val GESTURE_LONG_PRESS_MS = 380L
 internal const val DIRECT_LONG_PRESS_MS = DIRECT_LONG_PRESS_DEFAULT_MS
 internal const val DIRECT_HOLD_DRAG_SLOP_DP = 10f
-internal const val DIRECT_DOUBLE_TAP_WINDOW_MS = 400L
-internal const val DIRECT_DOUBLE_TAP_MAX_DIST_DP = 44f
 internal const val GESTURE_LONG_PRESS_RING_DELAY_MS = 100L
 internal const val TRACKPAD_DOUBLE_TAP_WINDOW_MS = 180L
 internal const val TRACKPAD_DOUBLE_TAP_LIFT_MAX_MS = 260L
@@ -827,14 +825,15 @@ internal interface DirectCallbacks : TwoFingerCallbacks {
 
 /**
  * Unified Direct Touch state machine (consistent across all zoom levels):
- * - 1-finger tap: immediate left-click at finger position (0ms delay; rapid taps = native double-click).
- * - 1-finger press & drag (move > touchSlop): immediately presses left button at the original touch
- *   point and drags the remote object/text selection without waiting for [longPressTimeoutMs].
+ * - 1-finger tap: left-click at the press position; tiny displacement is ignored, so rapid taps
+ *   remain native double-clicks.
+ * - 1-finger press & drag (move > touchSlop): immediately sends left-button down at the original
+ *   touch point and drags without waiting for [longPressTimeoutMs].
  * - 1-finger drag outside the video (black bars): pans the local canvas.
- * - 1-finger hold ([longPressTimeoutMs], default 300ms, user-adjustable) -> Armed (`Hold`):
- *   - Lift within [holdDragSlopPx] (10dp deadzone): right-click at press point.
- *   - Drag past [holdDragSlopPx] (10dp): left-button drag / text selection anchored at the original
- *     press point, with edge auto-pan and lift releasing left button.
+ * - 1-finger hold past [longPressTimeoutMs] (drag-determination interval) -> Armed (`Hold`):
+ *   - Sends left-button down and keeps it held until finger up.
+ *   - Movement past [holdDragSlopPx] (10dp) continues as left-button drag / text selection.
+ *   - Release while still inside the deadzone ends as a normal click, never a right-click.
  * - 2-finger tap: right-click at midpoint.
  * - 2-finger parallel drag: natural scroll (vertical & horizontal) with gentle fling inertia.
  * - 2-finger pinch: zoom & pan canvas.
@@ -847,8 +846,6 @@ internal class DirectGestureController(
     private val densityScale: Float = 1f,
     private val holdDragSlopPx: Float = DIRECT_HOLD_DRAG_SLOP_DP * densityScale,
     private val longPressTimeoutMs: Long = DIRECT_LONG_PRESS_MS,
-    private val doubleTapWindowMs: Long = DIRECT_DOUBLE_TAP_WINDOW_MS,
-    private val doubleTapMaxDistPx: Float = DIRECT_DOUBLE_TAP_MAX_DIST_DP * maxOf(densityScale, 1f),
     private val twoFingerTapMaxMs: Long = TWO_FINGER_TAP_MAX_MS,
     private val threeFingerTapMaxMs: Long = THREE_FINGER_TAP_MAX_MS,
 ) {
@@ -858,13 +855,9 @@ internal class DirectGestureController(
         private set
 
     private var startPos = Offset.Zero
-    private var tapTargetPos = Offset.Zero
     private var prevSinglePos = Offset.Zero
     private var downMs = 0L
     private var lastDragPos = Offset.Zero
-    private var lastTapAnchorPos: Offset? = null
-    private var lastTapUpMs = 0L
-    private var isMultiTapCandidate = false
     private var firstId = 0L
     private var firstTravel = 0f
     private var multi: TwoFingerArbitrator? = null
@@ -892,29 +885,17 @@ internal class DirectGestureController(
         panVelocity = Offset.Zero
         remoteAllowed = onVideo
         suppressTap = callbacks.onCancelScrollFling() || !onVideo
-        if (suppressTap) lastTapAnchorPos = null
-
-        val anchor = lastTapAnchorPos
-        if (anchor != null &&
-            nowMs >= lastTapUpMs &&
-            (nowMs - lastTapUpMs) <= doubleTapWindowMs &&
-            (pos - anchor).getDistance() <= doubleTapMaxDistPx
-        ) {
-            tapTargetPos = anchor
-            isMultiTapCandidate = true
-        } else {
-            tapTargetPos = pos
-            isMultiTapCandidate = false
-            lastTapAnchorPos = null
-        }
         mode = DirectGesture.Pending
     }
 
     fun onLongPressTimeout() {
         if (!remoteAllowed || mode != DirectGesture.Pending) return
         mode = DirectGesture.Hold
-        isMultiTapCandidate = false
-        lastTapAnchorPos = null
+        if (!leftButtonDown) {
+            callbacks.onMouseTo(startPos)
+            callbacks.sendMouseButton(0, true)
+            leftButtonDown = true
+        }
         callbacks.onHoldBuzz()
         callbacks.onHoldArmed(startPos)
     }
@@ -938,8 +919,6 @@ internal class DirectGestureController(
         if (pressed.size > 1 || (multi != null && mode != DirectGesture.Pan)) {
             clearHoldIfArmed()
             releaseDragIfHeld()
-            isMultiTapCandidate = false
-            lastTapAnchorPos = null
             val active = multi
             val gesture = if (active == null) {
                 TwoFingerArbitrator(
@@ -975,10 +954,7 @@ internal class DirectGestureController(
         }
         when (mode) {
             DirectGesture.Pending -> {
-                val effectiveSlop = if (isMultiTapCandidate) touchSlop * 1.75f else touchSlop
-                if ((pos - startPos).getDistance() > effectiveSlop) {
-                    isMultiTapCandidate = false
-                    lastTapAnchorPos = null
+                if ((pos - startPos).getDistance() > touchSlop) {
                     if (remoteAllowed) {
                         mode = DirectGesture.Drag
                         callbacks.onMouseTo(startPos)
@@ -1007,9 +983,11 @@ internal class DirectGestureController(
                 if ((pos - startPos).getDistance() >= holdDragSlopPx) {
                     mode = DirectGesture.Drag
                     callbacks.onHoldCleared()
-                    callbacks.onMouseTo(startPos)
-                    callbacks.sendMouseButton(0, true)
-                    leftButtonDown = true
+                    if (!leftButtonDown) {
+                        callbacks.onMouseTo(startPos)
+                        callbacks.sendMouseButton(0, true)
+                        leftButtonDown = true
+                    }
                     callbacks.onDragHaptic()
                     lastDragPos = pos
                     callbacks.onMouseTo(pos)
@@ -1034,17 +1012,14 @@ internal class DirectGestureController(
         multi = null
         when (mode) {
             DirectGesture.Pending -> if (!suppressTap) {
-                lastTapAnchorPos = tapTargetPos
-                lastTapUpMs = upMs
                 callbacks.onTapHaptic()
-                callbacks.onRipple(tapTargetPos, isRight = false)
-                callbacks.onMouseTo(tapTargetPos)
+                callbacks.onRipple(startPos, isRight = false)
+                callbacks.onMouseTo(startPos)
                 callbacks.sendMouseButton(0, true)
-                callbacks.confirmedTapUp(tapTargetPos)
+                callbacks.confirmedTapUp(startPos)
                 callbacks.onReleaseModifiers()
             }
             DirectGesture.Pan -> {
-                lastTapAnchorPos = null
                 if (fromPinch && callbacks.zoomScale() <= 1.04f) {
                     callbacks.onPinchEnded()
                 } else if (callbacks.zoomScale() > 1.02f && upMs - lastPanMs <= 60L &&
@@ -1054,7 +1029,6 @@ internal class DirectGestureController(
                 }
             }
             DirectGesture.Drag -> {
-                lastTapAnchorPos = null
                 if (leftButtonDown) {
                     callbacks.onMouseTo(lastDragPos)
                     callbacks.sendMouseButton(0, false)
@@ -1064,29 +1038,21 @@ internal class DirectGestureController(
                 }
             }
             DirectGesture.Hold -> {
-                lastTapAnchorPos = null
                 callbacks.onHoldCleared()
-                callbacks.onRipple(startPos, isRight = true)
                 callbacks.onMouseTo(startPos)
-                callbacks.sendMouseButton(1, true)
-                callbacks.sendMouseButton(1, false)
+                callbacks.sendMouseButton(0, false)
+                leftButtonDown = false
                 callbacks.onReleaseModifiers()
             }
             else -> Unit
         }
-        isMultiTapCandidate = false
         mode = DirectGesture.Done
     }
 
     fun onGestureFinally() {
-        val aborted = mode != DirectGesture.Done
         clearHoldIfArmed()
         releaseDragIfHeld()
         multi = null
-        isMultiTapCandidate = false
-        if (aborted) {
-            lastTapAnchorPos = null
-        }
         mode = DirectGesture.Done
     }
 
@@ -1098,9 +1064,10 @@ internal class DirectGestureController(
 
     private fun releaseDragIfHeld() {
         if (leftButtonDown) {
+            val wasDragging = mode == DirectGesture.Drag
             callbacks.sendMouseButton(0, false)
             leftButtonDown = false
-            callbacks.onDragEnded()
+            if (wasDragging) callbacks.onDragEnded()
             callbacks.onReleaseModifiers()
         }
     }
