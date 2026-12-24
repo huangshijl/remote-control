@@ -5,17 +5,15 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import com.rc.android.input.KBM_DEFAULT_PROFILE_ID
 import java.util.Locale
-import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 const val DEFAULT_GLASS_TRANSLUCENCY = 50
-const val TRACKPAD_SENSITIVITY_MIN = 0.4f
+const val TRACKPAD_SENSITIVITY_MIN = 0.01f
 const val TRACKPAD_SENSITIVITY_MAX = 2.5f
-const val TRACKPAD_SENSITIVITY_STEP = 0.05f
 const val TRACKPAD_SENSITIVITY_DEFAULT = 1.0f
-const val DIRECT_LONG_PRESS_MIN_MS = 100L
+const val DIRECT_LONG_PRESS_MIN_MS = 50L
 const val DIRECT_LONG_PRESS_MAX_MS = 600L
-const val DIRECT_LONG_PRESS_STEP_MS = 20L
+const val DIRECT_LONG_PRESS_STEP_MS = 50L
 const val DIRECT_LONG_PRESS_DEFAULT_MS = 300L
 
 fun clampTrackpadSensitivity(value: Float): Float =
@@ -24,11 +22,6 @@ fun clampTrackpadSensitivity(value: Float): Float =
 
 fun clampDirectLongPressMs(value: Long): Long =
     value.coerceIn(DIRECT_LONG_PRESS_MIN_MS, DIRECT_LONG_PRESS_MAX_MS)
-
-fun roundTrackpadSensitivity(value: Float): Float {
-    val snapped = clampTrackpadSensitivity(value) * 20f
-    return snapped.roundToInt() / 20f
-}
 
 fun roundDirectLongPressMs(value: Long): Long {
     val clamped = clampDirectLongPressMs(value)

@@ -828,8 +828,9 @@ internal interface DirectCallbacks : TwoFingerCallbacks {
 /**
  * Unified Direct Touch state machine (consistent across all zoom levels):
  * - 1-finger tap: immediate left-click at finger position (0ms delay; rapid taps = native double-click).
- * - 1-finger direct swipe (move > touchSlop before hold): pans the local canvas (no accidental drags;
- *   at 1.0x zoom it is a no-op so it never mutates remote desktop items).
+ * - 1-finger press & drag (move > touchSlop): immediately presses left button at the original touch
+ *   point and drags the remote object/text selection without waiting for [longPressTimeoutMs].
+ * - 1-finger drag outside the video (black bars): pans the local canvas.
  * - 1-finger hold ([longPressTimeoutMs], default 300ms, user-adjustable) -> Armed (`Hold`):
  *   - Lift within [holdDragSlopPx] (10dp deadzone): right-click at press point.
  *   - Drag past [holdDragSlopPx] (10dp): left-button drag / text selection anchored at the original
@@ -976,11 +977,22 @@ internal class DirectGestureController(
             DirectGesture.Pending -> {
                 val effectiveSlop = if (isMultiTapCandidate) touchSlop * 1.75f else touchSlop
                 if ((pos - startPos).getDistance() > effectiveSlop) {
-                    mode = DirectGesture.Pan
                     isMultiTapCandidate = false
                     lastTapAnchorPos = null
-                    prevSinglePos = pos
-                    callbacks.onLocalPan(pos.x - startPos.x, pos.y - startPos.y)
+                    if (remoteAllowed) {
+                        mode = DirectGesture.Drag
+                        callbacks.onMouseTo(startPos)
+                        callbacks.sendMouseButton(0, true)
+                        leftButtonDown = true
+                        callbacks.onDragHaptic()
+                        lastDragPos = pos
+                        callbacks.onMouseTo(pos)
+                        callbacks.onDragStarted(pos)
+                    } else {
+                        mode = DirectGesture.Pan
+                        prevSinglePos = pos
+                        callbacks.onLocalPan(pos.x - startPos.x, pos.y - startPos.y)
+                    }
                 }
             }
             DirectGesture.Pan -> {

@@ -51,11 +51,11 @@ class FeedbackPrefsTest {
             trackpadRipple = false,
             trackpadHoldRing = false,
             trackpadHaptic = HapticLevel.OFF,
-            trackpadSensitivity = 1.75f,
+            trackpadSensitivity = 0.37f,
             directRipple = false,
             directHoldRing = true,
             directHaptic = HapticLevel.LIGHT,
-            directLongPressMs = 140L,
+            directLongPressMs = 100L,
             nativeTouchHaptic = HapticLevel.STRONG,
             keyboardWheelHaptic = HapticLevel.OFF,
             uiHaptic = HapticLevel.LIGHT,
@@ -70,14 +70,18 @@ class FeedbackPrefsTest {
 
     @Test
     fun inputTuningValuesClampAndRoundToSliderSteps() {
+        assertEquals(0.01f, TRACKPAD_SENSITIVITY_MIN, 0f)
+        assertEquals(50L, DIRECT_LONG_PRESS_MIN_MS)
+        assertEquals(50L, DIRECT_LONG_PRESS_STEP_MS)
         assertEquals(TRACKPAD_SENSITIVITY_MIN, clampTrackpadSensitivity(-5f), 0f)
         assertEquals(TRACKPAD_SENSITIVITY_MAX, clampTrackpadSensitivity(99f), 0f)
         assertEquals(TRACKPAD_SENSITIVITY_DEFAULT, clampTrackpadSensitivity(Float.NaN), 0f)
-        assertEquals(1.10f, roundTrackpadSensitivity(1.08f), 0f)
+        assertEquals(0.37f, clampTrackpadSensitivity(0.37f), 0f)
 
         assertEquals(DIRECT_LONG_PRESS_MIN_MS, clampDirectLongPressMs(-20L))
         assertEquals(DIRECT_LONG_PRESS_MAX_MS, clampDirectLongPressMs(999L))
-        assertEquals(120L, roundDirectLongPressMs(113L))
+        assertEquals(50L, roundDirectLongPressMs(60L))
+        assertEquals(100L, roundDirectLongPressMs(80L))
     }
 
     @Test

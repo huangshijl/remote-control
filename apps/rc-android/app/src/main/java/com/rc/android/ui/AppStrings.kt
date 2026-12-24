@@ -318,9 +318,9 @@ data class RcStrings(
     val fbTapTextAutoImeSubtitle get() = if (isEn) "Open the system keyboard automatically when tapping a remote text field (off by default)" else "点击远程文本输入区域时自动弹出系统键盘（默认关闭）"
     val fbInputTuningTitle get() = if (isEn) "Touch Feel" else "触控手感"
     val fbTrackpadSensitivityTitle get() = if (isEn) "Trackpad Cursor Sensitivity" else "触控板光标灵敏度"
-    val fbTrackpadSensitivitySubtitle get() = if (isEn) "Scales cursor travel in Trackpad mode" else "调整触控板模式下移动光标的速度"
-    val fbDirectLongPressTitle get() = if (isEn) "Direct Touch Hold Delay" else "直触长按触发延迟"
-    val fbDirectLongPressSubtitle get() = if (isEn) "Hold time before quick drag or right-click" else "按住多久进入快速拖拽或右键状态"
+    val fbTrackpadSensitivitySubtitle get() = if (isEn) "Continuously scales cursor travel in Trackpad mode" else "无级调节触控板模式下移动光标的速度"
+    val fbDirectLongPressTitle get() = if (isEn) "Direct Touch Long-Press Delay" else "直触长按触发延迟"
+    val fbDirectLongPressSubtitle get() = if (isEn) "Hold time for right-click; single-finger drag starts immediately" else "长按多久松手触发右键；单指拖动会立即开始"
 
     // File transfer
     fun fileSendTo(count: Int) = if (isEn) "Send to a computer ($count)" else "发送 $count 项到电脑"

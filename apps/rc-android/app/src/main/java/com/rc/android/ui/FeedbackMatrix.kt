@@ -47,7 +47,6 @@ import com.rc.android.model.TRACKPAD_SENSITIVITY_MIN
 import com.rc.android.model.clampDirectLongPressMs
 import com.rc.android.model.clampTrackpadSensitivity
 import com.rc.android.model.roundDirectLongPressMs
-import com.rc.android.model.roundTrackpadSensitivity
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -110,7 +109,7 @@ private fun FeedbackInputTuning(
     val trackColor = if (darkOverlay) Color(0x1EFFFFFF) else c.bgField
 
     val sensitivityEdit = rememberSliderEdit(prefs.trackpadSensitivity) { value ->
-        onUpdate { it.copy(trackpadSensitivity = roundTrackpadSensitivity(value)) }
+        onUpdate { it.copy(trackpadSensitivity = clampTrackpadSensitivity(value)) }
     }
     val longPressEdit = rememberSliderEdit(prefs.directLongPressMs) { value ->
         onUpdate { it.copy(directLongPressMs = roundDirectLongPressMs(value.roundToLong())) }
@@ -142,7 +141,7 @@ private fun FeedbackInputTuning(
             onFractionChange = { fraction ->
                 val raw = TRACKPAD_SENSITIVITY_MIN +
                     fraction * (TRACKPAD_SENSITIVITY_MAX - TRACKPAD_SENSITIVITY_MIN)
-                sensitivityEdit.preview(roundTrackpadSensitivity(raw))
+                sensitivityEdit.preview(clampTrackpadSensitivity(raw))
             },
             onValueChangeFinished = sensitivityEdit::finish,
         )

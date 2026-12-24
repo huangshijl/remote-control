@@ -575,7 +575,8 @@ internal fun Modifier.trackpadGestureInput(
 
             // 2. Direct Touch Mode (unified across all zoom levels):
             //    1-finger tap = immediate left-click, 1-finger swipe = pan canvas,
-            //    1-finger hold -> lift (<10dp) = right-click, drag (>=10dp) = left-drag / text select.
+            //    1-finger press & drag = immediate left-drag on video / local pan on black bars;
+            //    1-finger hold -> lift (<10dp) = right-click.
 
             if (useDirect) {
                 if (onVideo) trackpadCtrl.flushPendingTap() else trackpadCtrl.cancelPendingTap()
