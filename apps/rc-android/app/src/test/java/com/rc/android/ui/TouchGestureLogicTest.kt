@@ -1,6 +1,8 @@
 package com.rc.android.ui
 
 import androidx.compose.ui.geometry.Offset
+import com.rc.android.model.TRACKPAD_SENSITIVITY_MAX
+import com.rc.android.model.TRACKPAD_SENSITIVITY_MIN
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -209,12 +211,32 @@ class TouchGestureLogicTest {
             touchSlop: Float = 24f,
             densityScale: Float = 1f,
             pinchSlopPx: Float = 0f,
+            longPressTimeoutMs: Long = DIRECT_LONG_PRESS_MS,
         ): DirectGestureController = DirectGestureController(
             touchSlop = touchSlop,
             pinchSlopPx = pinchSlopPx,
             callbacks = callbacks,
             densityScale = densityScale,
+            longPressTimeoutMs = longPressTimeoutMs,
         )
+    }
+
+    @Test
+    fun trackpadMoveGainScalesLinearlyAndClampsSensitivity() {
+        val baseline = trackpadMoveGain(0.3f, 1f)
+        assertEquals(baseline * 1.5f, trackpadMoveGain(0.3f, 1.5f), 1e-5f)
+        assertEquals(
+            baseline * TRACKPAD_SENSITIVITY_MIN,
+            trackpadMoveGain(0.3f, TRACKPAD_SENSITIVITY_MIN / 2f),
+            1e-5f,
+        )
+        assertEquals(
+            baseline * TRACKPAD_SENSITIVITY_MAX,
+            trackpadMoveGain(0.3f, 99f),
+            1e-5f,
+        )
+        val slow = trackpadMoveGain(0.2f, 1f)
+        assertEquals(slow * 0.78f, trackpadMoveGain(0.2f, 1f, hoverAssist = true), 1e-5f)
     }
 
     @Test
@@ -716,6 +738,27 @@ class TouchGestureLogicTest {
             ),
             host.events,
         )
+    }
+
+    @Test
+    fun directLongPressUsesConfiguredFastDragDelay() {
+        val host = FakeDirectHost()
+        val ctrl = host.newController(densityScale = 1f, longPressTimeoutMs = 100L)
+
+        ctrl.onFirstDown(Offset(300f, 400f), 1000L)
+        assertEquals(100L, ctrl.longPressRemainingMs(1000L))
+        assertEquals(0L, ctrl.longPressRemainingMs(1100L))
+        ctrl.onLongPressTimeout()
+        assertEquals(DirectGesture.Hold, ctrl.mode)
+
+        ctrl.onPointerUpdate(listOf(Offset(312f, 400f)), 1120L)
+        assertEquals(DirectGesture.Drag, ctrl.mode)
+        assertTrue(ctrl.leftButtonDown)
+        assertTrue(host.dragActive)
+
+        assertTrue(ctrl.onPointerUpdate(emptyList(), 1160L))
+        assertFalse(ctrl.leftButtonDown)
+        assertFalse(host.dragActive)
     }
 
     @Test

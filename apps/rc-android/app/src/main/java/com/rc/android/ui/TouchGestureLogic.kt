@@ -1,10 +1,14 @@
 package com.rc.android.ui
 
 import androidx.compose.ui.geometry.Offset
+import com.rc.android.model.DIRECT_LONG_PRESS_DEFAULT_MS
+import com.rc.android.model.TRACKPAD_SENSITIVITY_DEFAULT
+import com.rc.android.model.TRACKPAD_SENSITIVITY_MAX
+import com.rc.android.model.TRACKPAD_SENSITIVITY_MIN
 import kotlin.math.abs
 
 internal const val GESTURE_LONG_PRESS_MS = 380L
-internal const val DIRECT_LONG_PRESS_MS = 300L
+internal const val DIRECT_LONG_PRESS_MS = DIRECT_LONG_PRESS_DEFAULT_MS
 internal const val DIRECT_HOLD_DRAG_SLOP_DP = 10f
 internal const val DIRECT_DOUBLE_TAP_WINDOW_MS = 400L
 internal const val DIRECT_DOUBLE_TAP_MAX_DIST_DP = 44f
@@ -13,6 +17,27 @@ internal const val TRACKPAD_DOUBLE_TAP_WINDOW_MS = 180L
 internal const val TRACKPAD_DOUBLE_TAP_LIFT_MAX_MS = 260L
 internal const val TWO_FINGER_TAP_MAX_MS = 270L
 internal const val THREE_FINGER_TAP_MAX_MS = 280L
+
+internal fun trackpadMoveGain(
+    speedDpPerMs: Float,
+    sensitivity: Float,
+    hoverAssist: Boolean = false,
+): Float {
+    // Vento-inspired nonlinear micro-precision curve:
+    // slow precision (0.45x) -> comfortable mid (1.15x) -> fast flick (2.45x)
+    val curveGain = when {
+        speedDpPerMs < 0.16f -> 0.45f + (speedDpPerMs / 0.16f) * 0.35f
+        speedDpPerMs < 0.55f -> 0.80f + ((speedDpPerMs - 0.16f) / 0.39f) * 0.65f
+        else -> (1.45f + (speedDpPerMs - 0.55f) * 1.15f).coerceAtMost(2.45f)
+    }
+    val assistGain = if (hoverAssist && speedDpPerMs < 0.28f) 0.78f else 1f
+    val safeSensitivity = if (sensitivity.isFinite()) {
+        sensitivity.coerceIn(TRACKPAD_SENSITIVITY_MIN, TRACKPAD_SENSITIVITY_MAX)
+    } else {
+        TRACKPAD_SENSITIVITY_DEFAULT
+    }
+    return curveGain * assistGain * safeSensitivity
+}
 
 internal data class TouchPoint(val id: Long, val pos: Offset, val uptimeMs: Long = 0L)
 
@@ -805,7 +830,7 @@ internal interface DirectCallbacks : TwoFingerCallbacks {
  * - 1-finger tap: immediate left-click at finger position (0ms delay; rapid taps = native double-click).
  * - 1-finger direct swipe (move > touchSlop before hold): pans the local canvas (no accidental drags;
  *   at 1.0x zoom it is a no-op so it never mutates remote desktop items).
- * - 1-finger hold ([longPressTimeoutMs], 300ms) -> Armed (`Hold`):
+ * - 1-finger hold ([longPressTimeoutMs], default 300ms, user-adjustable) -> Armed (`Hold`):
  *   - Lift within [holdDragSlopPx] (10dp deadzone): right-click at press point.
  *   - Drag past [holdDragSlopPx] (10dp): left-button drag / text selection anchored at the original
  *     press point, with edge auto-pan and lift releasing left button.
