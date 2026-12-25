@@ -307,7 +307,7 @@ data class RcStrings(
     val fbNativeNote get() = if (isEn) "Native multi-touch circles are drawn by Windows and are not controlled here." else "原生多点触控的画面圆圈由 Windows 系统绘制，不受此处控制"
     val fbHoldCueWarning get() = if (isEn) "Long-press right-click currently has no visual or haptic cue." else "长按右键当前无视觉和震动提示"
     val fbResetDefault get() = if (isEn) "Reset" else "恢复默认"
-    val fbNavSubtitle get() = if (isEn) "Sensitivity · hold delay · haptics" else "灵敏度 · 长按延迟 · 震动反馈"
+    val fbNavSubtitle get() = if (isEn) "Sensitivity · right-click hold · haptics" else "灵敏度 · 右键长按 · 震动反馈"
     val fbScrollWheelTitle get() = if (isEn) "Floating Scroll Wheel" else "悬浮滚轮"
     val fbScrollWheelSubtitle get() = if (isEn) "Bottom-right one-handed scroll wheel" else "右下角单手滚动轮盘"
     val fbPanWheelTitle get() = if (isEn) "Zoom Pan Wheel" else "缩放平移轮盘"
@@ -319,8 +319,8 @@ data class RcStrings(
     val fbInputTuningTitle get() = if (isEn) "Touch Feel" else "触控手感"
     val fbTrackpadSensitivityTitle get() = if (isEn) "Trackpad Cursor Sensitivity" else "触控板光标灵敏度"
     val fbTrackpadSensitivitySubtitle get() = if (isEn) "Continuously scales cursor travel in Trackpad mode" else "无级调节触控板模式下移动光标的速度"
-    val fbDirectLongPressTitle get() = if (isEn) "Direct Touch Long-Press Delay" else "直触长按触发延迟"
-    val fbDirectLongPressSubtitle get() = if (isEn) "Hold time for right-click; double-tap and hold the second finger to drag" else "长按松手触发右键；快速双击后按住第二下并移动可拖拽"
+    val fbDirectLongPressTitle get() = if (isEn) "Right-Click Hold Delay" else "长按右键判定时间"
+    val fbDirectLongPressSubtitle get() = if (isEn) "Hold duration before release triggers right-click; moving cancels it without affecting double-tap drag" else "按住多久后松手会触发右键；移动会取消，不影响双击拖拽"
 
     // File transfer
     fun fileSendTo(count: Int) = if (isEn) "Send to a computer ($count)" else "发送 $count 项到电脑"
