@@ -319,7 +319,7 @@ data class RcStrings(
     val fbInputTuningTitle get() = if (isEn) "Touch Feel" else "触控手感"
     val fbTrackpadSensitivityTitle get() = if (isEn) "Trackpad Cursor Sensitivity" else "触控板光标灵敏度"
     val fbTrackpadSensitivitySubtitle get() = if (isEn) "Continuously scales cursor travel in Trackpad mode" else "无级调节触控板模式下移动光标的速度"
-    val fbDirectLongPressTitle get() = if (isEn) "Right-Click Hold Delay" else "长按右键判定时间"
+    val fbDirectLongPressTitle get() = if (isEn) "Direct Touch Long-Press Time Setting" else "直触模式触发长按时间设置"
     val fbDirectLongPressSubtitle get() = if (isEn) "Hold duration before release triggers right-click; moving cancels it without affecting double-tap drag" else "按住多久后松手会触发右键；移动会取消，不影响双击拖拽"
 
     // File transfer
