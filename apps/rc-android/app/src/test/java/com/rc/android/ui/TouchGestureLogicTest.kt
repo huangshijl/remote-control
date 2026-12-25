@@ -123,6 +123,7 @@ class TouchGestureLogicTest {
         var holdArmed = false
         var dragActive = false
         var tapHapticCount = 0
+        var tapDragHapticCount = 0
         var dragHapticCount = 0
         var buzzCount = 0
         var pinchPanCount = 0
@@ -130,6 +131,8 @@ class TouchGestureLogicTest {
         val panDeltas = mutableListOf<Pair<Float, Float>>()
         val wheels = mutableListOf<Pair<Int, Boolean>>()
         val flings = mutableListOf<Pair<Float, Float>>()
+        var scheduledToken: Long? = null
+        var scheduledDelayMs: Long? = null
 
         var braking = false
         var probe = false
@@ -178,6 +181,9 @@ class TouchGestureLogicTest {
             override fun onTapHaptic() {
                 tapHapticCount++
             }
+            override fun onTapDragArmedHaptic() {
+                tapDragHapticCount++
+            }
             override fun onDragHaptic() {
                 dragHapticCount++
             }
@@ -204,6 +210,14 @@ class TouchGestureLogicTest {
             }
             override fun onToggleKeyboard() {
                 keyboardToggleCount++
+            }
+            override fun schedulePendingTapFlush(token: Long, delayMs: Long) {
+                scheduledToken = token
+                scheduledDelayMs = delayMs
+            }
+            override fun cancelPendingTapFlush() {
+                scheduledToken = null
+                scheduledDelayMs = null
             }
         }
 
@@ -271,6 +285,7 @@ class TouchGestureLogicTest {
         val d = direct.newController()
         d.onFirstDown(Offset.Zero, 100)
         d.onPointerUpdate(emptyList(), 130)
+        d.onPendingTapTimeout(direct.scheduledToken!!)
         assertEquals(1, direct.events.count { it == "imeUp" })
         assertFalse("L:up" in direct.events)
         d.onFirstDown(Offset(120f, 120f), 1000)
@@ -281,7 +296,7 @@ class TouchGestureLogicTest {
         d.onLongPressTimeout()
         d.onPointerUpdate(listOf(Offset(50f, 0f)), 2500)
         d.onPointerUpdate(emptyList(), 2600)
-        assertTrue("L:up" in direct.events)
+        assertFalse("L:up" in direct.events)
         assertEquals(1, direct.events.count { it == "imeUp" })
     }
 
@@ -646,45 +661,81 @@ class TouchGestureLogicTest {
     }
 
     @Test
-    fun directTapFiresLeftClickAtPosition() {
+    fun directTapFlushesDeferredLeftClickAtPressPosition() {
         val host = FakeDirectHost()
         val ctrl = host.newController()
 
         ctrl.onFirstDown(Offset(320f, 440f), 100L)
         assertTrue(ctrl.onPointerUpdate(emptyList(), 160L))
+        assertTrue(ctrl.hasPendingTap())
+        assertTrue(host.events.isEmpty())
+        assertEquals(DIRECT_DOUBLE_TAP_WINDOW_MS, host.scheduledDelayMs)
+        val token = host.scheduledToken!!
+
+        ctrl.onPendingTapTimeout(token)
+        assertFalse(ctrl.hasPendingTap())
         assertEquals(listOf("rippleL", "to(320,440)", "L:down", "L:up", "relMod"), host.events)
     }
 
     @Test
-    fun directSingleFingerPressAndDragStartsLeftDragImmediately() {
+    fun directSingleFingerSwipePansCanvasWithoutRemoteDrag() {
         val host = FakeDirectHost()
         val ctrl = host.newController()
 
         ctrl.onFirstDown(Offset(300f, 400f), 100L)
-        // Small jitter inside touchSlop remains a pending tap.
-        ctrl.onPointerUpdate(listOf(Offset(304f, 402f)), 110L)
-        assertEquals(DirectGesture.Pending, ctrl.mode)
-        assertTrue(host.events.isEmpty())
-
-        // Crossing touchSlop starts left-drag immediately, without waiting for long-press timeout.
         ctrl.onPointerUpdate(listOf(Offset(340f, 410f)), 120L)
-        assertEquals(DirectGesture.Drag, ctrl.mode)
-        assertTrue(ctrl.leftButtonDown)
-        assertTrue(host.dragActive)
-        assertEquals(1, host.dragHapticCount)
-        assertNull(ctrl.longPressRemainingMs(120L))
-        assertTrue(host.panDeltas.isEmpty())
-        assertEquals(listOf("to(300,400)", "L:down", "to(340,410)", "dragStart"), host.events)
+        assertEquals(DirectGesture.Pan, ctrl.mode)
+        assertFalse(ctrl.leftButtonDown)
+        assertTrue(host.events.isEmpty())
+        assertEquals(listOf(40f to 10f), host.panDeltas)
 
         ctrl.onPointerUpdate(listOf(Offset(390f, 430f)), 150L)
+        assertEquals(listOf(40f to 10f, 50f to 20f), host.panDeltas)
         assertTrue(ctrl.onPointerUpdate(emptyList(), 180L))
+        assertTrue(host.events.isEmpty())
+    }
+
+    @Test
+    fun directDoubleTapAndHoldSecondFingerStartsLeftDrag() {
+        val host = FakeDirectHost()
+        val ctrl = host.newController(touchSlop = 8f, densityScale = 1f)
+
+        // First tap is held pending instead of clicking immediately.
+        ctrl.onFirstDown(Offset(300f, 400f), 100L)
+        assertTrue(ctrl.onPointerUpdate(emptyList(), 140L))
+        assertTrue(ctrl.hasPendingTap())
+        assertTrue(host.events.isEmpty())
+
+        // Second tap lands quickly inside the double-tap window and starts holding left button.
+        ctrl.onFirstDown(Offset(304f, 402f), 260L)
+        assertEquals(DirectGesture.TapDragArmed, ctrl.mode)
+        assertTrue(ctrl.leftButtonDown)
+        assertFalse(ctrl.hasPendingTap())
+        assertNull(host.scheduledToken)
+        assertEquals(1, host.tapDragHapticCount)
+        assertNull(ctrl.longPressRemainingMs(260L))
+        assertEquals(listOf("to(304,402)", "L:down"), host.events)
+
+        // Sub-slop wobble stays armed; crossing the micro-slop enters drag without another button-down.
+        ctrl.onPointerUpdate(listOf(Offset(306f, 403f)), 280L)
+        assertEquals(DirectGesture.TapDragArmed, ctrl.mode)
+        ctrl.onLongPressTimeout()
+        assertEquals(DirectGesture.TapDragArmed, ctrl.mode)
+        ctrl.onPointerUpdate(listOf(Offset(330f, 410f)), 320L)
+        assertEquals(DirectGesture.Drag, ctrl.mode)
+        assertTrue(host.dragActive)
+
+        ctrl.onPointerUpdate(listOf(Offset(390f, 430f)), 360L)
+        assertTrue(ctrl.onPointerUpdate(emptyList(), 400L))
         assertFalse(ctrl.leftButtonDown)
         assertFalse(host.dragActive)
+        assertEquals(1, host.events.count { it == "L:down" })
+        assertEquals(1, host.events.count { it == "L:up" })
         assertEquals(
             listOf(
-                "to(300,400)",
+                "to(304,402)",
                 "L:down",
-                "to(340,410)",
+                "to(330,410)",
                 "dragStart",
                 "to(390,430)",
                 "dragMove",
@@ -698,12 +749,28 @@ class TouchGestureLogicTest {
     }
 
     @Test
-    fun directLongPressLiftInside10dpDeadzoneFiresRightClick() {
+    fun directDoubleTapWithoutMovementCompletesNativeDoubleClick() {
+        val host = FakeDirectHost()
+        val ctrl = host.newController(touchSlop = 8f, densityScale = 1f)
+
+        ctrl.onFirstDown(Offset(300f, 400f), 100L)
+        assertTrue(ctrl.onPointerUpdate(emptyList(), 140L))
+        ctrl.onFirstDown(Offset(304f, 402f), 260L)
+        assertEquals(DirectGesture.TapDragArmed, ctrl.mode)
+        assertTrue(ctrl.onPointerUpdate(emptyList(), 300L))
+
+        assertEquals(2, host.events.count { it == "L:down" })
+        assertEquals(2, host.events.count { it == "L:up" })
+        assertFalse(ctrl.leftButtonDown)
+        assertFalse(host.dragActive)
+    }
+
+    @Test
+    fun directLongPressLiftFiresRightClick() {
         val host = FakeDirectHost()
         val ctrl = host.newController(densityScale = 1f)
 
         assertEquals(300L, DIRECT_LONG_PRESS_MS)
-        assertEquals(10f, DIRECT_HOLD_DRAG_SLOP_DP, 1e-4f)
         ctrl.onFirstDown(Offset(300f, 400f), 100L)
         assertEquals(DIRECT_LONG_PRESS_MS, ctrl.longPressRemainingMs(100L))
         ctrl.onLongPressTimeout()
@@ -712,7 +779,7 @@ class TouchGestureLogicTest {
         assertTrue(host.holdArmed)
         assertFalse(ctrl.leftButtonDown)
 
-        // Small thumb wobble (< 10dp deadzone) must NOT trigger left-drag
+        // Small thumb wobble stays inside touchSlop and still releases as right-click.
         ctrl.onPointerUpdate(listOf(Offset(306f, 404f)), 430L)
         assertEquals(DirectGesture.Hold, ctrl.mode)
         assertFalse(ctrl.leftButtonDown)
@@ -724,7 +791,7 @@ class TouchGestureLogicTest {
     }
 
     @Test
-    fun directLongPressThenDragPast10dpSelectsTextWithLeftButton() {
+    fun directLongPressMoveCancelsRightClickAndPansCanvas() {
         val host = FakeDirectHost()
         val ctrl = host.newController(densityScale = 1f)
 
@@ -733,37 +800,21 @@ class TouchGestureLogicTest {
         assertEquals(DirectGesture.Hold, ctrl.mode)
         assertTrue(host.holdArmed)
 
-        // Pull >= 10dp -> transitions cleanly into left-button drag anchored at startPos (300, 400)
-        ctrl.onPointerUpdate(listOf(Offset(312f, 400f)), 430L)
-        assertEquals(DirectGesture.Drag, ctrl.mode)
+        // Moving past touchSlop cancels right-click and pans local canvas only.
+        ctrl.onPointerUpdate(listOf(Offset(340f, 400f)), 430L)
+        assertEquals(DirectGesture.Pan, ctrl.mode)
         assertFalse(host.holdArmed)
-        assertTrue(ctrl.leftButtonDown)
-        assertTrue(host.dragActive)
-        assertEquals(1, host.dragHapticCount)
-
-        ctrl.onPointerUpdate(listOf(Offset(460f, 405f)), 480L)
-        assertTrue(ctrl.onPointerUpdate(emptyList(), 520L))
         assertFalse(ctrl.leftButtonDown)
-        assertFalse(host.dragActive)
-        assertEquals(
-            listOf(
-                "to(300,400)",
-                "L:down",
-                "to(312,400)",
-                "dragStart",
-                "to(460,405)",
-                "dragMove",
-                "to(460,405)",
-                "L:up",
-                "dragEnd",
-                "relMod",
-            ),
-            host.events,
-        )
+        assertEquals(listOf(40f to 0f), host.panDeltas)
+
+        ctrl.onPointerUpdate(listOf(Offset(380f, 410f)), 480L)
+        assertTrue(ctrl.onPointerUpdate(emptyList(), 520L))
+        assertEquals(listOf(40f to 0f, 40f to 10f), host.panDeltas)
+        assertTrue(host.events.isEmpty())
     }
 
     @Test
-    fun directLongPressUsesConfiguredFastDragDelay() {
+    fun directLongPressUsesConfiguredRightClickDelay() {
         val host = FakeDirectHost()
         val ctrl = host.newController(densityScale = 1f, longPressTimeoutMs = 50L)
 
@@ -773,14 +824,8 @@ class TouchGestureLogicTest {
         ctrl.onLongPressTimeout()
         assertEquals(DirectGesture.Hold, ctrl.mode)
 
-        ctrl.onPointerUpdate(listOf(Offset(312f, 400f)), 1070L)
-        assertEquals(DirectGesture.Drag, ctrl.mode)
-        assertTrue(ctrl.leftButtonDown)
-        assertTrue(host.dragActive)
-
-        assertTrue(ctrl.onPointerUpdate(emptyList(), 1110L))
-        assertFalse(ctrl.leftButtonDown)
-        assertFalse(host.dragActive)
+        assertTrue(ctrl.onPointerUpdate(emptyList(), 1070L))
+        assertEquals(listOf("rippleR", "to(300,400)", "R:down", "R:up", "relMod"), host.events)
     }
 
     @Test
@@ -933,77 +978,31 @@ class TouchGestureLogicTest {
     }
 
     @Test
-    fun directDoubleTapAnchorsCoordinateAndSuppressesMicroJitter() {
+    fun directSecondTapOutsideWindowFlushesFirstClickFirst() {
         val host = FakeDirectHost()
         val ctrl = host.newController(touchSlop = 8f, densityScale = 1f)
 
-        // Tap 1 at (300, 400)
+        // First tap remains pending for the double-tap window.
         ctrl.onFirstDown(Offset(300f, 400f), 100L)
         assertTrue(ctrl.onPointerUpdate(emptyList(), 150L))
-        ctrl.onGestureFinally()
-        assertEquals(listOf("rippleL", "to(300,400)", "L:down", "L:up", "relMod"), host.events)
-        host.events.clear()
+        assertTrue(ctrl.hasPendingTap())
+        assertTrue(host.events.isEmpty())
 
-        // Tap 2 lands 150ms later with 18dp finger drift at (318, 405), plus 12px jitter (> 8px slop, < 14px boosted slop)
-        ctrl.onFirstDown(Offset(318f, 405f), 300L)
-        ctrl.onPointerUpdate(listOf(Offset(328f, 411f)), 320L)
+        // A second touch outside the window flushes tap 1 and starts a fresh pending gesture.
+        ctrl.onFirstDown(Offset(304f, 402f), 500L)
+        assertFalse(ctrl.hasPendingTap())
         assertEquals(DirectGesture.Pending, ctrl.mode)
-        assertTrue(host.panDeltas.isEmpty())
-        assertTrue(ctrl.onPointerUpdate(emptyList(), 350L))
-        ctrl.onGestureFinally()
-        // Second click hits the exact anchored coordinate (300, 400) for a clean Windows double-click
         assertEquals(listOf("rippleL", "to(300,400)", "L:down", "L:up", "relMod"), host.events)
-    }
 
-    @Test
-    fun directTripleTapKeepsSameAnchorAndOutsideWindowResetsAnchor() {
-        val host = FakeDirectHost()
-        val ctrl = host.newController(touchSlop = 8f, densityScale = 1f)
-
-        // Tap 1 -> Tap 2 -> Tap 3 within 400ms gaps and 44dp radius
-        ctrl.onFirstDown(Offset(300f, 400f), 100L)
-        assertTrue(ctrl.onPointerUpdate(emptyList(), 140L))
-        ctrl.onGestureFinally()
-        host.events.clear()
-
-        ctrl.onFirstDown(Offset(315f, 408f), 490L) // 350ms after Tap 1 up
-        assertTrue(ctrl.onPointerUpdate(emptyList(), 530L))
-        ctrl.onGestureFinally()
-        assertEquals(listOf("rippleL", "to(300,400)", "L:down", "L:up", "relMod"), host.events)
-        host.events.clear()
-
-        ctrl.onFirstDown(Offset(320f, 412f), 730L) // 200ms after Tap 2 up
-        assertTrue(ctrl.onPointerUpdate(emptyList(), 770L))
-        ctrl.onGestureFinally()
-        assertEquals(listOf("rippleL", "to(300,400)", "L:down", "L:up", "relMod"), host.events)
-        host.events.clear()
-
-        // Tap 4 after > 400ms uses its own new position
-        ctrl.onFirstDown(Offset(315f, 408f), 1200L)
-        assertTrue(ctrl.onPointerUpdate(emptyList(), 1240L))
-        ctrl.onGestureFinally()
-        assertEquals(listOf("rippleL", "to(315,408)", "L:down", "L:up", "relMod"), host.events)
-    }
-
-    @Test
-    fun directAbortedGestureClearsDoubleTapAnchor() {
-        val host = FakeDirectHost()
-        val ctrl = host.newController(touchSlop = 8f, densityScale = 1f)
-
-        ctrl.onFirstDown(Offset(300f, 400f), 100L)
-        assertTrue(ctrl.onPointerUpdate(emptyList(), 140L))
-        ctrl.onGestureFinally()
-        host.events.clear()
-
-        // Aborted mid-gesture (onGestureFinally while still Pending) clears the anchor
-        ctrl.onFirstDown(Offset(305f, 402f), 200L)
-        ctrl.onGestureFinally()
-
-        // Next tap must use its own coordinate instead of the stale (300, 400) anchor
-        ctrl.onFirstDown(Offset(312f, 406f), 260L)
-        assertTrue(ctrl.onPointerUpdate(emptyList(), 300L))
-        ctrl.onGestureFinally()
-        assertEquals(listOf("rippleL", "to(312,406)", "L:down", "L:up", "relMod"), host.events)
+        assertTrue(ctrl.onPointerUpdate(emptyList(), 540L))
+        ctrl.onPendingTapTimeout(host.scheduledToken!!)
+        assertEquals(
+            listOf(
+                "rippleL", "to(300,400)", "L:down", "L:up", "relMod",
+                "rippleL", "to(304,402)", "L:down", "L:up", "relMod",
+            ),
+            host.events,
+        )
     }
 
     @Test
@@ -1161,7 +1160,7 @@ class TouchGestureLogicTest {
     }
 
     @Test
-    fun brakingTapNeverClicksButDragStillWorks() {
+    fun brakingTapNeverClicksButSwipeStillPans() {
         val padHost = FakeTrackpadHost().apply { braking = true }
         val touchHost = FakeDirectHost().apply { braking = true; zoom = 2f }
         val pad = padHost.newController(8f)
@@ -1179,12 +1178,9 @@ class TouchGestureLogicTest {
         }
         assertEquals(1, padHost.deltaDts.size)
         assertFalse(padHost.events.any { it.startsWith("L:") })
-        assertEquals(1, touchHost.events.count { it == "L:down" })
-        assertEquals(1, touchHost.events.count { it == "L:up" })
-        assertTrue("dragStart" in touchHost.events)
-        assertTrue("dragEnd" in touchHost.events)
-        assertTrue(touchHost.panDeltas.isEmpty())
-        assertTrue(touchHost.panFlings.isEmpty())
+        assertTrue(touchHost.events.isEmpty())
+        assertEquals(20f to 0f, touchHost.panDeltas.single())
+        assertEquals(Offset(1000f, 0f), touchHost.panFlings.single())
     }
 
     @Test
@@ -1337,12 +1333,12 @@ class TouchGestureLogicTest {
         assertTrue(pad.onPointerUpdate(emptyList(), 180L))
         assertEquals(0, padHost.events.count { it.startsWith("R:") })
 
-        // Direct: 2nd finger lands after already dragging -> NOT a 2-finger right-click
+        // Direct: 2nd finger lands after already panning -> NOT a 2-finger right-click
         val directHost = FakeDirectHost()
         val direct = directHost.newController()
         direct.onFirstDown(Offset(300f, 300f), 100L)
         direct.onPointerUpdate(listOf(Offset(350f, 300f)), 120L)
-        assertEquals(DirectGesture.Drag, direct.mode)
+        assertEquals(DirectGesture.Pan, direct.mode)
         direct.onPointerUpdate(listOf(Offset(350f, 300f), Offset(450f, 300f)), 140L)
         assertTrue(direct.onPointerUpdate(emptyList(), 180L))
         assertEquals(0, directHost.events.count { it.startsWith("R:") })
@@ -1568,10 +1564,12 @@ class TouchGestureLogicTest {
         val directHost = FakeDirectHost()
         val direct = directHost.newController(touchSlop = 8f, densityScale = 1f)
         direct.onFirstDown(Offset(100f, 100f), 0L)
-        direct.onLongPressTimeout()
-        direct.onPointerUpdate(listOf(Offset(140f, 100f)), 350L)
+        direct.onPointerUpdate(emptyList(), 30L)
+        direct.onFirstDown(Offset(102f, 102f), 100L)
+        direct.onPointerUpdate(listOf(Offset(140f, 100f)), 140L)
         assertEquals(DirectGesture.Drag, direct.mode)
         direct.onGestureFinally()
+        assertTrue("L:up" in directHost.events)
         assertTrue("dragEnd" in directHost.events)
         assertTrue("relMod" in directHost.events)
     }
@@ -1621,6 +1619,8 @@ class TouchGestureLogicTest {
         val tapCtrl = tapHost.newController()
         tapCtrl.onFirstDown(Offset(320f, 440f), 100L)
         assertTrue(tapCtrl.onPointerUpdate(emptyList(), 150L))
+        assertEquals(0, tapHost.tapHapticCount)
+        tapCtrl.onPendingTapTimeout(tapHost.scheduledToken!!)
         assertEquals(1, tapHost.tapHapticCount)
 
         // Single-finger pan -> zero

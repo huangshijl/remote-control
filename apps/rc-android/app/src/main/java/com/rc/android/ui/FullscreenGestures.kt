@@ -267,6 +267,8 @@ internal fun Modifier.trackpadGestureInput(
         var imeGesture: Long? = null
         var pendingImeGesture: Long? = null
         var pendingTapJob: Job? = null
+        var pendingDirectImeGesture: Long? = null
+        var pendingDirectTapJob: Job? = null
         var directEdgeJob: Job? = null
         var directEdgeDragPos = Offset.Zero
         var lastLocalMoveMs = -1L
@@ -398,9 +400,11 @@ internal fun Modifier.trackpadGestureInput(
         )
         cancelPendingTapAction.value = trackpadCtrl::cancelPendingTap
 
-    val directCtrl = DirectGestureController(
+    lateinit var directCtrl: DirectGestureController
+    directCtrl = DirectGestureController(
         touchSlop = touchSlop,
         densityScale = bridge.density.density,
+        dragMicroSlopPx = dragMicroSlopPx,
         doubleTapMaxDistPx = bridge.doubleTapMaxDistPx,
         longPressTimeoutMs = directLongPressTimeoutMs,
         callbacks = object : DirectCallbacks {
@@ -411,7 +415,7 @@ internal fun Modifier.trackpadGestureInput(
             override fun confirmedTapUp(pos: Offset) {
                 val anchor = bridge.liveMapToStream(pos, false)
                 if (anchor == null) bridge.onMouseButton(0, false)
-                else bridge.onConfirmedTapUp(imeGesture, Offset(anchor.first, anchor.second))
+                else bridge.onConfirmedTapUp(pendingDirectImeGesture, Offset(anchor.first, anchor.second))
             }
             override fun onMouseTo(pos: Offset) = moveDirectMouseTo(pos)
             override fun sendMouseButton(button: Int, down: Boolean) {
@@ -445,6 +449,9 @@ internal fun Modifier.trackpadGestureInput(
                 bridge.onDirectHoldArmedPos(null)
             }
             override fun onTapHaptic() {
+                bridge.haptic(false, true)
+            }
+            override fun onTapDragArmedHaptic() {
                 bridge.haptic(false, true)
             }
             override fun onDragHaptic() {
@@ -482,6 +489,18 @@ internal fun Modifier.trackpadGestureInput(
             }
             override fun onReleaseModifiers() = bridge.onReleaseModifiers()
             override fun onToggleKeyboard() = bridge.onToggleKeyboard()
+            override fun schedulePendingTapFlush(token: Long, delayMs: Long) {
+                pendingDirectTapJob?.cancel()
+                pendingDirectImeGesture = imeGesture
+                pendingDirectTapJob = bridge.scope.launch {
+                    delay(delayMs)
+                    directCtrl.onPendingTapTimeout(token)
+                }
+            }
+            override fun cancelPendingTapFlush() {
+                pendingDirectTapJob?.cancel()
+                pendingDirectTapJob = null
+            }
         },
     )
 
@@ -506,6 +525,7 @@ internal fun Modifier.trackpadGestureInput(
             if (bridge.currentMenuExpanded()) {
                 bridge.onCancelScrollFling()
                 trackpadCtrl.cancelPendingTap()
+                directCtrl.cancelPendingTap()
                 bridge.onMenuExpandedChange(false)
                 do {
                     val ev = awaitPointerEvent()
@@ -518,6 +538,7 @@ internal fun Modifier.trackpadGestureInput(
             if (allowDirectMultiTouch && (firstDown.type == PointerType.Stylus || firstDown.type == PointerType.Eraser)) {
                 bridge.onCancelScrollFling()
                 trackpadCtrl.flushPendingTap()
+                directCtrl.cancelPendingTap()
                 val flags = if (firstDown.type == PointerType.Eraser) 2 else 0
                 var lastNorm = bridge.liveMapToStream(firstDown.position, true) ?: return
                 bridge.onPen(1, lastNorm.first, lastNorm.second, firstDown.pressure, 0, 0, flags)
@@ -574,9 +595,9 @@ internal fun Modifier.trackpadGestureInput(
             }
 
             // 2. Direct Touch Mode (unified across all zoom levels):
-            //    1-finger tap = immediate left-click, 1-finger swipe = pan canvas,
-            //    1-finger press & drag = immediate left-drag on video / local pan on black bars;
-            //    1-finger hold -> lift (<10dp) = right-click.
+            //    1-finger tap = deferred click (double tap = double-click), swipe = pan canvas;
+            //    double-tap & hold second finger = left-drag / text selection;
+            //    1-finger hold -> lift = right-click.
 
             if (useDirect) {
                 if (onVideo) trackpadCtrl.flushPendingTap() else trackpadCtrl.cancelPendingTap()
@@ -689,6 +710,7 @@ internal fun Modifier.trackpadGestureInput(
         bridge.onDirectHoldArmedPos(null)
         bridge.onDirectDragPos(null)
         trackpadCtrl.cancelPendingTap()
+        directCtrl.cancelPendingTap()
     }
 }
 

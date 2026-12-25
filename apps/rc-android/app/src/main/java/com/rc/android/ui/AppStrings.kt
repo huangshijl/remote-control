@@ -320,7 +320,7 @@ data class RcStrings(
     val fbTrackpadSensitivityTitle get() = if (isEn) "Trackpad Cursor Sensitivity" else "触控板光标灵敏度"
     val fbTrackpadSensitivitySubtitle get() = if (isEn) "Continuously scales cursor travel in Trackpad mode" else "无级调节触控板模式下移动光标的速度"
     val fbDirectLongPressTitle get() = if (isEn) "Direct Touch Long-Press Delay" else "直触长按触发延迟"
-    val fbDirectLongPressSubtitle get() = if (isEn) "Hold time for right-click; single-finger drag starts immediately" else "长按多久松手触发右键；单指拖动会立即开始"
+    val fbDirectLongPressSubtitle get() = if (isEn) "Hold time for right-click; double-tap and hold the second finger to drag" else "长按松手触发右键；快速双击后按住第二下并移动可拖拽"
 
     // File transfer
     fun fileSendTo(count: Int) = if (isEn) "Send to a computer ($count)" else "发送 $count 项到电脑"
