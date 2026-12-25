@@ -123,6 +123,7 @@ data class FeedbackPrefs(
     val trackpadHoldRing: Boolean = true,
     val trackpadHaptic: HapticLevel = HapticLevel.MEDIUM,
     val trackpadSensitivity: Float = TRACKPAD_SENSITIVITY_DEFAULT,
+    val trackpadFixedSensitivity: Boolean = true,
     val directRipple: Boolean = true,
     val directHoldRing: Boolean = true,
     val directHaptic: HapticLevel = HapticLevel.MEDIUM,
@@ -144,6 +145,7 @@ data class FeedbackPrefs(
         KEY_TRACKPAD_HOLD_RING to trackpadHoldRing.toString(),
         KEY_TRACKPAD_HAPTIC to trackpadHaptic.prefValue,
         KEY_TRACKPAD_SENSITIVITY to trackpadSensitivity.toString(),
+        KEY_TRACKPAD_FIXED_SENSITIVITY to trackpadFixedSensitivity.toString(),
         KEY_DIRECT_RIPPLE to directRipple.toString(),
         KEY_DIRECT_HOLD_RING to directHoldRing.toString(),
         KEY_DIRECT_HAPTIC to directHaptic.prefValue,
@@ -163,6 +165,7 @@ data class FeedbackPrefs(
         const val KEY_TRACKPAD_HOLD_RING = "trackpad_hold_ring"
         const val KEY_TRACKPAD_HAPTIC = "trackpad_haptic"
         const val KEY_TRACKPAD_SENSITIVITY = "trackpad_sensitivity"
+        const val KEY_TRACKPAD_FIXED_SENSITIVITY = "trackpad_fixed_sensitivity"
         const val KEY_DIRECT_RIPPLE = "direct_ripple"
         const val KEY_DIRECT_HOLD_RING = "direct_hold_ring"
         const val KEY_DIRECT_HAPTIC = "direct_haptic"
@@ -186,6 +189,7 @@ data class FeedbackPrefs(
                 ?.toFloatOrNull()
                 ?.let(::clampTrackpadSensitivity)
                 ?: TRACKPAD_SENSITIVITY_DEFAULT,
+            trackpadFixedSensitivity = readBool(KEY_TRACKPAD_FIXED_SENSITIVITY, true),
             directRipple = readBool(KEY_DIRECT_RIPPLE, true),
             directHoldRing = readBool(KEY_DIRECT_HOLD_RING, true),
             directHaptic = HapticLevel.fromPref(readString(KEY_DIRECT_HAPTIC)),

@@ -22,20 +22,22 @@ internal fun trackpadMoveGain(
     speedDpPerMs: Float,
     sensitivity: Float,
     hoverAssist: Boolean = false,
+    fixedSensitivity: Boolean = false,
 ): Float {
-    // Vento-inspired nonlinear micro-precision curve:
-    // slow precision (0.45x) -> comfortable mid (1.15x) -> fast flick (2.45x)
+    val safeSensitivity = if (sensitivity.isFinite()) {
+        sensitivity.coerceIn(TRACKPAD_SENSITIVITY_MIN, TRACKPAD_SENSITIVITY_MAX)
+    } else {
+        TRACKPAD_SENSITIVITY_DEFAULT
+    }
+    if (fixedSensitivity) return safeSensitivity
+
+    // Optional speed curve: slow precision (0.45x) -> mid (1.15x) -> fast flick (2.45x).
     val curveGain = when {
         speedDpPerMs < 0.16f -> 0.45f + (speedDpPerMs / 0.16f) * 0.35f
         speedDpPerMs < 0.55f -> 0.80f + ((speedDpPerMs - 0.16f) / 0.39f) * 0.65f
         else -> (1.45f + (speedDpPerMs - 0.55f) * 1.15f).coerceAtMost(2.45f)
     }
     val assistGain = if (hoverAssist && speedDpPerMs < 0.28f) 0.78f else 1f
-    val safeSensitivity = if (sensitivity.isFinite()) {
-        sensitivity.coerceIn(TRACKPAD_SENSITIVITY_MIN, TRACKPAD_SENSITIVITY_MAX)
-    } else {
-        TRACKPAD_SENSITIVITY_DEFAULT
-    }
     return curveGain * assistGain * safeSensitivity
 }
 

@@ -1507,6 +1507,7 @@ class RcViewModel : ViewModel(), NativeCallback {
             .putBoolean(FeedbackPrefs.KEY_TRACKPAD_HOLD_RING, prefs.trackpadHoldRing)
             .putString(FeedbackPrefs.KEY_TRACKPAD_HAPTIC, prefs.trackpadHaptic.prefValue)
             .putString(FeedbackPrefs.KEY_TRACKPAD_SENSITIVITY, prefs.trackpadSensitivity.toString())
+            .putBoolean(FeedbackPrefs.KEY_TRACKPAD_FIXED_SENSITIVITY, prefs.trackpadFixedSensitivity)
             .putBoolean(FeedbackPrefs.KEY_DIRECT_RIPPLE, prefs.directRipple)
             .putBoolean(FeedbackPrefs.KEY_DIRECT_HOLD_RING, prefs.directHoldRing)
             .putString(FeedbackPrefs.KEY_DIRECT_HAPTIC, prefs.directHaptic.prefValue)

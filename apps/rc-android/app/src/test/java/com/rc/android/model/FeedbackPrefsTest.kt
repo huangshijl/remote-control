@@ -13,6 +13,7 @@ class FeedbackPrefsTest {
         assertTrue(prefs.trackpadHoldRing)
         assertEquals(HapticLevel.MEDIUM, prefs.trackpadHaptic)
         assertEquals(TRACKPAD_SENSITIVITY_DEFAULT, prefs.trackpadSensitivity, 0f)
+        assertTrue(prefs.trackpadFixedSensitivity)
         assertTrue(prefs.directRipple)
         assertTrue(prefs.directHoldRing)
         assertEquals(HapticLevel.MEDIUM, prefs.directHaptic)
@@ -52,6 +53,7 @@ class FeedbackPrefsTest {
             trackpadHoldRing = false,
             trackpadHaptic = HapticLevel.OFF,
             trackpadSensitivity = 0.37f,
+            trackpadFixedSensitivity = false,
             directRipple = false,
             directHoldRing = true,
             directHaptic = HapticLevel.LIGHT,

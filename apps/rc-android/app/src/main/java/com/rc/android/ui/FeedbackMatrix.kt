@@ -145,6 +145,16 @@ private fun FeedbackInputTuning(
             },
             onValueChangeFinished = sensitivityEdit::finish,
         )
+        FeedbackWheelToggleRow(
+            title = s.fbTrackpadFixedSensitivityTitle,
+            subtitle = s.fbTrackpadFixedSensitivitySubtitle,
+            enabled = prefs.trackpadFixedSensitivity,
+            onToggle = {
+                onUpdate { it.copy(trackpadFixedSensitivity = !it.trackpadFixedSensitivity) }
+            },
+            darkOverlay = darkOverlay,
+            horizontalPadding = 0.dp,
+        )
         FeedbackTuningSliderRow(
             label = s.fbDirectLongPressTitle,
             subtitle = s.fbDirectLongPressSubtitle,

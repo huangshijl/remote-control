@@ -1502,6 +1502,7 @@ fun FullscreenScreen(
             speedDpPerMs = speedDpPerMs,
             sensitivity = st.feedbackPrefs.trackpadSensitivity,
             hoverAssist = hoverAssist,
+            fixedSensitivity = st.feedbackPrefs.trackpadFixedSensitivity,
         )
 
         // Isotropic physical scaling: identical thumb travel moves identical Windows pixels on X & Y

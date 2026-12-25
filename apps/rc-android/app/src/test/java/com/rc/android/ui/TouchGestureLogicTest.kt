@@ -251,6 +251,16 @@ class TouchGestureLogicTest {
         )
         val slow = trackpadMoveGain(0.2f, 1f)
         assertEquals(slow * 0.78f, trackpadMoveGain(0.2f, 1f, hoverAssist = true), 1e-5f)
+        assertEquals(
+            1.25f,
+            trackpadMoveGain(0.05f, 1.25f, hoverAssist = true, fixedSensitivity = true),
+            0f,
+        )
+        assertEquals(
+            1.25f,
+            trackpadMoveGain(2.5f, 1.25f, hoverAssist = true, fixedSensitivity = true),
+            0f,
+        )
     }
 
     @Test
